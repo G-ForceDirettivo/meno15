@@ -748,7 +748,16 @@ function ringSvg(days, totDays){
   const r = 30, c = 2 * Math.PI * r, frac = Math.max(0, Math.min(1, 1 - days / Math.max(1, totDays)));
   return '<svg width="84" height="84" viewBox="0 0 84 84" role="img" aria-label="' + days + ' giorni al traguardo"><circle cx="42" cy="42" r="' + r + '" fill="none" stroke="#2E6A51" stroke-width="7"/><circle cx="42" cy="42" r="' + r + '" fill="none" stroke="#F2CE6B" stroke-width="7" stroke-linecap="round" stroke-dasharray="' + (c * frac).toFixed(1) + ' ' + c.toFixed(1) + '" transform="rotate(-90 42 42)"/><text x="42" y="44" text-anchor="middle" class="ring-num">' + days + '</text><text x="42" y="57" text-anchor="middle" class="ring-lab">GIORNI</text></svg>';
 }
+function viewAttesaLei(){
+  const today = new Date(), ini = parseKey(DIETA.inizio), p = S.profilo;
+  let h = '<div class="top"><div><small>' + GIORNI[dow(today)] + ' ' + fmtDate(today) + '</small><h1>Ciao ' + esc(p.nome || NOME_LEI()) + ' 💚</h1></div></div>';
+  h += '<div class="card stack" style="border:2px solid var(--green)"><b style="font-size:17px">Il tuo piano parte ' + GIORNI[dow(ini)].toLowerCase() + ' ' + fmtDate(ini) + '</b><span style="font-size:14px">Da quel giorno qui trovi ogni pasto con <b>le tue dosi</b> (e accanto quelle di Ale), lo segni quando l\'hai mangiato e vedi i tuoi progressi.</span><button class="btn pri" data-spesa="' + keyOf(mondayOf(ini)) + '">🛒 Lista della spesa della settimana</button></div>';
+  h += '<div class="sec"><h2>Il primo giorno</h2><span class="small mut">' + GIORNI[dow(ini)] + ' ' + fmtDate(ini) + '</span></div>';
+  h += coppiaCards(ini, true);
+  return h;
+}
 function viewOggi(){
+  if (IO_LEI() && DIETA && DIETA.settimane && keyOf(new Date()) < DIETA.inizio) return viewAttesaLei();
   const today = new Date(), k = keyOf(today), i = dow(today);
   const p = S.profilo, peso = lastWeight();
   const persi = Math.max(0, p.pesoIniziale - peso), tot = p.pesoIniziale - p.pesoTarget;
@@ -1016,6 +1025,7 @@ function closeSheet(){ $('#layer').innerHTML = ''; }
 
 /* ---------------- SETTIMANA ---------------- */
 function viewSettimana(){
+  if (IO_LEI() && DIETA && DIETA.settimane) { if (selWeekOffset === 0 && keyOf(addDays(mondayOf(new Date()), 6)) < DIETA.inizio) { selWeekOffset = 1; selDay = 0; } return viewSettimanaCoppia(); }
   if (coppia(addDays(addDays(mondayOf(new Date()), selWeekOffset * 7), 6))) return viewSettimanaCoppia();
   const monday = addDays(mondayOf(new Date()), selWeekOffset * 7);
   const pz = pizzaDayFor(monday);
