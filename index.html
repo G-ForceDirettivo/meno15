@@ -3359,7 +3359,7 @@ document.addEventListener('click', async (e) => {
     if (pw.length < 6) { sbMsg = 'La password deve avere almeno 6 caratteri.'; needsSetup() ? render() : openSettings(); return; }
     t.disabled = true;
     try {
-      const res = d.sblogin !== undefined ? await sb.auth.signInWithPassword({ email, password: pw }) : await sb.auth.signUp({ email, password: pw });
+      const res = d.sblogin !== undefined ? await sb.auth.signInWithPassword({ email, password: pw }) : await sb.auth.signUp({ email, password: pw, options: { emailRedirectTo: location.origin + location.pathname } });
       if (res.error) sbMsg = sbErrText(res.error);
       else if (res.data && res.data.session) { sbUser = res.data.session.user; sbMsg = ''; await sbPull(); toast('Collegato: i dati si salvano online'); }
       else { sbMsg = 'Account creato. Apri l\'email che ti è arrivata, conferma, poi torna qui e premi Accedi.'; }
