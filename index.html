@@ -1662,7 +1662,14 @@ function coppia(d){
   return !!(DIETA && DIETA.settimane && DIETA.settimane.length && keyOf(d || new Date()) >= DIETA.inizio);
 }
 function settimanaDieta(d){ const n = Math.floor((parseKey(keyOf(d)) - parseKey(DIETA.inizio)) / (7 * 864e5)); return ((n % DIETA.settimane.length) + DIETA.settimane.length) % DIETA.settimane.length; }
-function dietaGiorno(d){ return (DIETA.settimane[settimanaDieta(d)] || [])[dow(d)] || {}; }
+function altVeloce(d, sl){ const id = S.altV && S.altV[keyOf(d) + ':' + sl]; return id && DIETA && DIETA.alt ? DIETA.alt.find(a => a.id === id) || null : null; }
+function dietaGiorno(d){
+  const g = (DIETA.settimane[settimanaDieta(d)] || [])[dow(d)] || {};
+  if (!S.altV || !DIETA.alt) return g;
+  const out = Object.assign({}, g);
+  ['pra', 'cen'].forEach(sl => { const a = altVeloce(d, sl); if (a && g[sl]) out[sl] = a.ing.map(x => ['⚡ ' + x[0]].concat(x.slice(1))); });
+  return out;
+}
 const NOME_LEI = () => (DIETA && DIETA.nome) || 'Lei';
 const FATT_C = { P: 1.35, C: 2.0, G: 1.5, F: 1, X: 1, V: 1 };
 function fattore(cat){ let k = FATT_C[cat] || 1; if (cat === 'C') k += 0.25 * (S.porz || 0); return k; }
@@ -1670,13 +1677,14 @@ function scalaQ(n, v, u, cat){
   const k = fattore(cat);
   if (v == null || k === 1) return v;
   if (u === 'g') { const x = v * k, st = x < 60 ? 5 : 10; return Math.round(x / st) * st; }
-  if (u === 'n') { if (/^Uovo/.test(n)) return Math.round(v * k + 0.3); if (cat === 'F') return Math.round(v * k * 2) / 2; return Math.max(1, Math.round(v * k)); }
+  if (u === 'n' || u === 'fette') { if (/^Uovo/.test(n)) return Math.round(v * k + 0.3); if (cat === 'F' || (cat === 'G' && v < 1)) return Math.round(v * k * 2) / 2; return Math.max(1, Math.round(v * k)); }
   return Math.round(v * k * 2) / 2;
 }
 function fmtQ(v, u){
   if (v == null) return u === 'q' ? 'q.b.' : '—';
   let s = String(v).replace(/\.5$/, '½').replace(/^0½$/, '½').replace(/\.75$/, '¾').replace(/^0¾$/, '¾');
-  return ({ g: s + ' g', n: s, cucchiai: s + ' cucchiai', cucchiaini: s + ' cucchiaini', tazzina: s + ' tazzina', bicchiere: s + ' bicchiere' })[u] || s;
+  const uno = v <= 1;
+  return ({ g: s + ' g', n: s, cucchiai: s + (uno ? ' cucchiaio' : ' cucchiai'), cucchiaini: s + (uno ? ' cucchiaino' : ' cucchiaini'), tazzina: s + ' tazzina', bicchiere: s + ' bicchiere', fette: s + (uno ? ' fetta' : ' fette'), fettine: s + (uno ? ' fettina' : ' fettine'), porzione: s + (uno ? ' porzione' : ' porzioni'), scatolette: s + (uno ? ' scatoletta' : ' scatolette'), manciata: s + (uno ? ' manciata' : ' manciate') })[u] || s;
 }
 function nomeCibo(n){ return n.replace(/bevanda a base di mandorla/g, 'latte di mandorla').replace(/ aglutinat[oaie]/, ' senza glutine').replace(' da latte scremato delattosato', ' delattosato').replace(' da latte scremato', '').replace(' con calcio e vitamine aggiunte', '').replace('Bevanda a base di mandorla', 'Latte di mandorla').replace('Olio extra vergine di oliva', 'Olio extravergine'); }
 // il pane per lui è quello normale integrale; tutto il resto è lo stesso prodotto
@@ -1734,16 +1742,34 @@ function coppiaCards(date, tutto){
       const vc = me.pending ? ['Da valutare', '#EEF0EF', '#555'] : (VOTO[me.voto] || VOTO.cosi);
       h += '<button class="meal" style="background:none;padding:0" data-altro="' + s + '" data-date="' + k + '"><span class="dish">' + esc(me.piatto || me.testo) + '</span><span class="chips"><span class="chip" style="background:' + vc[1] + ';color:' + vc[2] + '">' + vc[0] + '</span></span></button>';
       if (me.fb) h += '<span class="small" style="line-height:1.45">' + esc(me.fb) + '</span>';
-    } else h += tabellaPasto(P[s]);
+    } else {
+      const av = altVeloce(date, s);
+      if (av) h += '<div class="between" style="background:#FFF6E0;border-radius:10px;padding:6px 10px"><span class="small"><b>⚡ Alternativa veloce</b> · ' + esc(av.min) + '</span><button class="linkbtn" data-altvdel="' + s + '" data-date="' + k + '" style="color:#8A3A0E">Torna al piano</button></div>';
+      h += tabellaPasto(P[s]);
+    }
     extraLines(date, s).filter(l => /^Compensa/.test(l)).forEach(l => { h += '<span class="small" style="color:#8A3A0E;font-weight:600">' + esc(l) + '</span>'; });
+    const vel = !me && (s === 'pra' || s === 'cen') && DIETA && DIETA.alt && DIETA.alt.length ? '<button class="linkbtn" data-altv="' + s + '" data-date="' + k + '" style="color:#A86A00">⚡ ' + (altVeloce(date, s) ? 'Cambia alternativa' : 'Alternativa veloce') + '</button>' : '';
     if (!tutto) {
       if (me) h += '<div class="mc-foot"><button class="linkbtn" data-altro="' + s + '" data-date="' + k + '">Vedi o modifica</button><button class="linkbtn" data-altrodel="' + s + '" data-date="' + k + '" style="color:#8A3A0E">Torna al piano</button></div>';
-      else h += '<div class="mc-foot"><span class="small mut">Pesa prima la sua parte, poi la tua</span><button class="linkbtn" data-altro="' + s + '" data-date="' + k + '" style="color:#0B5F55">Ho mangiato altro</button></div>';
-    }
+      else h += '<div class="mc-foot">' + (vel || '<span class="small mut">Pesa prima la sua parte, poi la tua</span>') + '<button class="linkbtn" data-altro="' + s + '" data-date="' + k + '" style="color:#0B5F55">Ho mangiato altro</button></div>';
+    } else if (vel) h += '<div class="mc-foot">' + vel + '</div>';
     h += '</div>';
   });
   if (P.gio) h += '<div class="card stack" style="padding:10px 14px"><span class="lab">Durante la giornata</span>' + tabellaPasto(P.gio) + '<span class="small mut">Da usare quando vuoi nei pasti di oggi (l\'olio per condire, il pane in più).</span></div>';
   return h + '</div>';
+}
+function openAltVeloci(dk, sl){
+  const d = parseKey(dk), cur = altVeloce(d, sl);
+  let h = '<div class="grab"></div><div class="between"><h2 style="font-size:21px">⚡ Alternative veloci</h2><button class="btn sec2 sm" data-close>Chiudi</button></div>';
+  h += '<span class="small mut">' + SLOTNAME[sl] + ' di ' + GIORNI[dow(d)].toLowerCase() + ' ' + fmtDate(d) + '. Scegline una al posto del piatto del piano: le dosi di ' + esc(NOME_LEI()) + ' e le tue si aggiornano, e anche la lista della spesa e il suo link.</span>';
+  let gr = null;
+  DIETA.alt.forEach(a => {
+    if (a.gruppo !== gr) { gr = a.gruppo; h += '<div class="lab" style="margin-top:8px">' + esc(gr) + '</div>'; }
+    const ing = a.ing.map(x => nomeCibo(x[1]).replace(/ \(facoltativa\)/, '')).join(', ');
+    h += '<button class="card" data-altvset="' + esc(a.id) + '" data-slot="' + sl + '" data-date="' + dk + '" style="text-align:left;padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:2px' + (cur && cur.id === a.id ? ';border:2px solid var(--green)' : '') + '"><b style="font-size:15px">' + (cur && cur.id === a.id ? '✓ ' : '') + esc(a.t) + '</b><span class="small mut">' + esc(a.min) + '</span><span class="small">' + esc(ing) + '</span></button>';
+  });
+  if (cur) h += '<button class="btn sec2" data-altvdel="' + sl + '" data-date="' + dk + '">Torna al piatto del piano</button>';
+  sheet(h);
 }
 function viewSettimanaCoppia(){
   const monday = addDays(mondayOf(new Date()), selWeekOffset * 7);
@@ -1766,13 +1792,14 @@ const REP_COPPIA = { P: 'cp', C: 'di', G: 'di', F: 'fv', V: 'fv', X: 'di' };
 function repCoppia(n, cat){
   if (/aglutinat/.test(n)) return 'sg';
   if (/^Pane/.test(n)) return 'pa';
-  if (/Uovo|Yogurt|Kefir|Parmigiano|Bevanda/.test(n)) return 'lu';
-  if (/Tonno|Salmone al naturale|Sgombro|Salsa di pomodoro|Brodo/.test(n)) return 'di';
+  if (/Uovo|Yogurt|Kefir|Parmigiano|Bevanda|Ricotta|Feta|Scamorza/.test(n)) return 'lu';
+  if (/Tonno|Salmone al naturale|Sgombro|Salsa di pomodoro|Brodo|Lenticchie|Ceci|Hummus|Zuppa|Quinoa|Semi di|Origano|Noce moscata/.test(n)) return 'di';
+  if (/Avocado|Limone|Prezzemolo/.test(n)) return 'fv';
   if (/surgel/i.test(n)) return 'su';
   return REP_COPPIA[cat] || 'di';
 }
 function qCoppia(t){
-  const pz = x => /^\d/.test(x) && !/[a-z]/.test(x) ? x + ' pz' : x;
+  const pz = x => /^[\d½¾]/.test(x) && !/[a-z]/.test(x) ? x + ' pz' : x;
   const parte = p => { const k = Object.keys(p.u); return k.length ? k.map(u => pz(fmtQ(Math.round(p.u[u] * 2) / 2, u))).join(' + ') : 'q.b. ' + p.qb + (p.qb === 1 ? ' pasto' : ' pasti'); };
   const us = Array.from(new Set(Object.keys(t.lei.u).concat(Object.keys(t.lui.u))));
   const totale = us.length ? us.map(u => { const v = (t.lei.u[u] || 0) + (t.lui.u[u] || 0); return pz(fmtQ(u === 'n' ? Math.ceil(v) : Math.round(v * 2) / 2, u)); }).join(' + ') : 'q.b. per ' + (t.lei.qb + t.lui.qb) + ' porzioni';
@@ -3294,6 +3321,9 @@ document.addEventListener('click', async (e) => {
   if (d.altrook) { if (!alRes || !alRes.res) return; const pv = applyAltro(d.date, d.altrook, alRes.res); closeSheet(); render(); toast(pv.cp.azioni.length ? 'Segnato. Ho ricalcolato i prossimi pasti.' : 'Segnato.'); return; }
   if (d.altrodopo) { const tx = (($('#al-text') || {}).value || '').trim().slice(0, 800); if (!tx) { toast('Scrivi cosa hai mangiato'); return; } applyAltro(d.date, d.altrodopo, { testo: tx, piatto: tx.slice(0, 60), kcal: 0, cat: null, rossa: false, voto: 'cosi', pending: true, fb: 'Da valutare: il coach lo valuta appena c\'è rete.' }); closeSheet(); render(); toast('Salvato: lo valuto appena possibile'); return; }
   if (d.altrodel) { removeAltro(d.date, d.altrodel); closeSheet(); render(); toast('Tornato al pasto del piano'); return; }
+  if (d.altv) { openAltVeloci(d.date, d.altv); return; }
+  if (d.altvset) { S.altV = S.altV || {}; S.altV[d.date + ':' + d.slot] = d.altvset; save(); closeSheet(); render(); toast('Fatto: dosi e lista della spesa aggiornate'); return; }
+  if (d.altvdel) { if (S.altV) delete S.altV[d.date + ':' + d.altvdel]; save(); closeSheet(); render(); toast('Tornato al piatto del piano'); return; }
   if (d.pbdone) { S.fatti[d.date + ':' + d.pbdone] = true; save(); closeSheet(); render(); toast('Segnato. Pasto B fatto bene!'); return; }
   if (d.rview) { recipeView = d.rview; const sc = $('.sheet') ? $('.sheet').scrollTop : 0; openRecipe(d.id, d.date || null, d.slot || null); if ($('.sheet')) $('.sheet').scrollTop = sc; return; }
   if (d.sost) { askSost(d.sost); return; }
