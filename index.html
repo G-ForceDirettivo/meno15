@@ -1742,6 +1742,8 @@ function fmtQ(v, u){
   const uno = v <= 1;
   return ({ g: s + ' g', n: s, cucchiai: s + (uno ? ' cucchiaio' : ' cucchiai'), cucchiaini: s + (uno ? ' cucchiaino' : ' cucchiaini'), tazzina: s + ' tazzina', bicchiere: s + ' bicchiere', fette: s + (uno ? ' fetta' : ' fette'), fettine: s + (uno ? ' fettina' : ' fettine'), porzione: s + (uno ? ' porzione' : ' porzioni'), scatolette: s + (uno ? ' scatoletta' : ' scatolette'), manciata: s + (uno ? ' manciata' : ' manciate') })[u] || s;
 }
+// lei mangia senza glutine; lui la pasta senza glutine come lei, il resto (pane, fette biscottate, crackers…) normale
+function conGlutine(n){ if (!/aglutinat/.test(n) || /^Pasta/.test(n)) return null; if (/^Pane aglutinato/.test(n)) return 'Pane integrale'; return nomeCibo(n).replace(/ senza glutine/, ''); }
 function nomeCibo(n){ return n.replace(/bevanda a base di mandorla/g, 'latte di mandorla').replace(/ aglutinat[oaie]/, ' senza glutine').replace(' da latte scremato delattosato', ' delattosato').replace(' da latte scremato', '').replace(' con calcio e vitamine aggiunte', '').replace('Bevanda a base di mandorla', 'Latte di mandorla').replace('Olio extra vergine di oliva', 'Olio extravergine'); }
 // il pane per lui è quello normale integrale; tutto il resto è lo stesso prodotto
 function pianoGiorno(d){
@@ -1751,8 +1753,8 @@ function pianoGiorno(d){
     const righe = g[sl].map(([t, n, v, u, cat, k]) => {
       const lui = (sab && sl === 'cen') ? undefined : scalaQ(n, v, u, cat);
       kl += (v == null ? k : k * v); if (lui !== undefined) ka += (lui == null ? k : k * lui);
-      const pane = /^Pane aglutinato/.test(n);
-      return { t, n, nome: pane ? 'Pane' : nomeCibo(n), lei: fmtQ(v, u) + (pane ? ' s.g.' : ''), lui: lui === undefined ? '—' : fmtQ(lui, u) + (pane ? ' integrale' : ''), cat, v, u, vl: lui, pane };
+      const pane = /^Pane aglutinato/.test(n), cg = conGlutine(n);
+      return { t, n, nome: pane ? 'Pane' : cg || nomeCibo(n), lei: fmtQ(v, u) + (cg ? ' s.g.' : ''), lui: lui === undefined ? '—' : fmtQ(lui, u) + (pane ? ' integrale' : ''), cat, v, u, vl: lui, pane, cg };
     });
     if (sab && sl === 'cen') { righe.push({ t: '', nome: 'Pizza e birra media 🍕', lei: '—', lui: 'sì', cat: 'X', pizza: true }); ka = 1050; }
     if (pool && !IO_LEI() && sl === 'cen' && !sab) { righe.push({ t: '', nome: 'Pane in più (piscina)', lei: '—', lui: '30 g integrale', cat: 'C', vl: 30, u: 'g', pane: true }); ka += 78; }
@@ -1863,7 +1865,7 @@ function qCoppia(t){
   const pz = x => /^[\d½¾]/.test(x) && !/[a-z]/.test(x) ? x + ' pz' : x;
   const parte = p => { const k = Object.keys(p.u); return k.length ? k.map(u => pz(fmtQ(Math.round(p.u[u] * 2) / 2, u))).join(' + ') : 'q.b. ' + p.qb + (p.qb === 1 ? ' pasto' : ' pasti'); };
   const us = Array.from(new Set(Object.keys(t.lei.u).concat(Object.keys(t.lui.u))));
-  const totale = us.length ? us.map(u => { const v = (t.lei.u[u] || 0) + (t.lui.u[u] || 0); return pz(fmtQ(u === 'n' ? Math.ceil(v) : Math.round(v * 2) / 2, u)); }).join(' + ') : 'q.b. per ' + (t.lei.qb + t.lui.qb) + ' porzioni';
+  const totale = us.length ? us.map(u => { const v = (t.lei.u[u] || 0) + (t.lui.u[u] || 0); return pz(fmtQ(u === 'n' ? Math.ceil(v) : Math.round(v * 2) / 2, u)); }).join(' + ') : 'q.b. per ' + (t.lei.qb + t.lui.qb) + (t.lei.qb + t.lui.qb === 1 ? ' porzione' : ' porzioni');
   const chi = t.lei.on && t.lui.on ? 'both' : t.lei.on ? 'lei' : 'lui';
   return { chi, q: totale, lei: t.lei.on ? parte(t.lei) : null, lui: t.lui.on ? parte(t.lui) : null };
 }
@@ -1875,9 +1877,9 @@ function spesaCoppia(mk){
     const P = pianoGiorno(d);
     Object.keys(P).forEach(sl => P[sl].righe.forEach(r => {
       if (r.pizza) return;
-      if (r.pane) {
-        if (r.n) add('Pane senza glutine', 'sg', 'lei', r.u, r.v || 0);
-        if (typeof r.vl === 'number') add('Pane integrale', 'pa', 'lui', 'g', r.vl);
+      if (r.cg || r.pane) {
+        if (r.n) add(nomeCibo(r.n), 'sg', 'lei', r.u, r.v || 0);
+        if (typeof r.vl === 'number') { const lg = r.cg || 'Pane integrale'; add(lg, repCoppia(lg, r.cat), 'lui', r.u || 'g', r.vl); }
         return;
       }
       if (!r.n) return;
@@ -2176,7 +2178,7 @@ async function vistaLista(tok){
     if (diviso) {
       const sez = (chi, tit, sotto, col) => { const gs = GR.filter(g => g.chi === chi); if (!gs.length) return; h += '<div class="sec" style="margin-top:6px"><h2>' + tit + '</h2>' + (sotto ? '<span class="small mut">' + sotto + '</span>' : '') + '</div>'; gs.forEach(g => { h += gruppo(g, (ICO[g.nome] || '•') + ' ' + esc(g.nome), col); }); };
       sez('both', '👫 In comune', 'Per tutti e due', 'var(--line)');
-      sez('lei', '👩 Solo per te', 'Le cose senza glutine', '#E0A43A');
+      sez('lei', '👩 Solo per te', 'Le cose senza glutine e la tua cena del sabato', '#E0A43A');
       sez('lui', '👨 Solo per ' + esc(nomeLui), 'Il sabato sera mangia la pizza: per quella cena non serve niente', 'var(--green)');
     } else GR.forEach(g => { h += gruppo(g, g.sg ? '🌾 Senza glutine (per te)' : (ICO[g.nome] || '•') + ' ' + esc(g.nome), 'var(--line)'); });
     if (!(d.gruppi || []).length) h += '<div class="card small mut">La lista apparirà qui appena c\'è la settimana della dieta.</div>';
