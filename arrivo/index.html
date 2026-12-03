@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#F2F1EE" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0E1013" media="(prefers-color-scheme: dark)">
 <title>Arrivo</title>
@@ -23,6 +23,14 @@
   --hero:#F1F2F4;--heroInk:#121418;--heroMute:#5B616A;
   --ok:#5FD08E;--okBg:#173323;--warn:#FFB27A;--warnBg:#3A2414;--accent:#7FA6FF;--shadow:none}}
 *{box-sizing:border-box}
+html,body{touch-action:pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+.when{display:flex;align-items:center;gap:8px}
+.when button{height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-size:14px;font-weight:600;color:var(--mute);white-space:nowrap}
+.when button.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.when label{flex:1;display:flex;align-items:center;gap:8px;height:40px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-size:14px;font-weight:600;color:var(--mute);min-width:0}
+.when label.on{border-color:var(--ink);color:var(--ink)}
+.when label svg{width:16px;height:16px;flex:none}
+.when input{flex:1;min-width:0;border:none;background:transparent;font-size:16px;font-weight:600;color:inherit;outline:none}
 html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,-apple-system,Roboto,sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
 button,input{font-family:inherit;color:inherit}
 main{max-width:520px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px}
@@ -125,6 +133,11 @@ h1{margin:2px 0 0;font-size:30px;font-weight:800;letter-spacing:-.02em}
     <button id="bAltro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>Altro</button>
   </nav>
 
+  <div class="when" role="group" aria-label="Quando parti">
+    <button id="bNow" class="on">Adesso</button>
+    <label id="lWhen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><input type="datetime-local" id="dt" aria-label="Giorno e ora di partenza"></label>
+  </div>
+
   <div id="altroBox" class="card search hide">
     <label class="inp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" placeholder="Dove vuoi andare?" autocomplete="off" aria-label="Cerca destinazione"></label>
     <div class="res" id="res"></div>
@@ -166,7 +179,10 @@ async function apiV(path,q){
   for(const v of vers){try{const j=await getJSON(`${API}/api/${v}/${path}?${q}`);planVer=v;return j}catch(e){last=e;if(e.status!==404)break}}
   throw last;
 }
-const plan=(f,t)=>apiV('plan',`fromPlace=${f.lat},${f.lon}&toPlace=${t.lat},${t.lon}&maxPreTransitTime=1200&maxPostTransitTime=1200&numItineraries=5`);
+let when=null; // null = adesso, altrimenti Date scelta
+const plan=(f,t)=>apiV('plan',`fromPlace=${f.lat},${f.lon}&toPlace=${t.lat},${t.lon}&maxPreTransitTime=1200&maxPostTransitTime=1200&numItineraries=5${when?'&time='+encodeURIComponent(when.toISOString()):''}`);
+const dayKey=d=>new Date(d).toLocaleDateString('it-IT',{timeZone:'Europe/Rome'});
+const dayLabel=d=>{const t=new Date(),dm=new Date(t.getTime()+864e5);if(dayKey(d)===dayKey(t))return'oggi';if(dayKey(d)===dayKey(dm))return'domani';return new Date(d).toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short',timeZone:'Europe/Rome'})};
 
 const isWalk=l=>['WALK','BIKE','RENTAL'].includes(l.mode);
 const isMetro=l=>l.mode==='SUBWAY'||l.mode==='METRO';
@@ -212,7 +228,7 @@ function strikeAdvice(alerts){
   const box=$('strike');
   if(!s){box.classList.add('hide');setStatus(false,alerts.length?'Avvisi sulla linea':'Rete regolare');return}
   setStatus(true,'Sciopero');
-  const h=nowHM();let tip;
+  const h=when?fmt(when):nowHM();let tip;
   if(h<'08:29')tip='Sei nella fascia garantita del mattino: parti adesso, entro le 8:29 devi essere già sul mezzo.';
   else if(h<'17:00')tip='Ora i mezzi ATAC non sono garantiti. Ti mostro solo quello che risulta davvero in movimento; la fascia garantita riprende alle 17:00.';
   else if(h<'19:59')tip='Fascia garantita fino alle 19:59: per tornare parti entro le 19:20 circa.';
@@ -226,7 +242,7 @@ function render(its,toLabel){
   const best=its[0],al=legAlerts(best),ft=best.legs.find(l=>!isWalk(l));
   let h=`<div class="fade" style="display:flex;flex-direction:column;gap:14px">
   <section class="hero">
-    <div class="kick">Il più veloce adesso</div>
+    <div class="kick">${when?'Il più veloce · '+dayLabel(best.startTime):'Il più veloce adesso'}</div>
     <div class="heroTop"><div class="dur">${mins(best.duration)}<small>min</small></div><div class="arr">arrivo<b>${fmt(best.endTime)}</b></div></div>
     <div class="chips">${chips(best)}</div>
     <div class="leave"><div><div class="l1">Esci alle</div><div class="l2">${fmt(best.startTime)}</div></div><div class="count" id="count"></div></div>
@@ -239,7 +255,9 @@ function render(its,toLabel){
   }
   h+='</div>';
   $('out').innerHTML=h;
-  const upd=()=>{const m=Math.round((new Date(best.startTime)-Date.now())/60000);const c=$('count');if(c)c.textContent=m>1?`tra ${m} min`:m>=0?'adesso':'già partito'};
+  const upd=()=>{const m=Math.round((new Date(best.startTime)-Date.now())/60000);const c=$('count');if(!c)return;
+    if(m>90){c.textContent=dayLabel(best.startTime);return}
+    c.textContent=m>1?`tra ${m} min`:m>=0?'adesso':'già partito'};
   clearInterval(countTimer);upd();countTimer=setInterval(upd,20000);
   document.querySelectorAll('.alt').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;const it=its.splice(i,1)[0];its.unshift(it);render(its,toLabel);window.scrollTo({top:0,behavior:'smooth'})});
 }
@@ -299,12 +317,21 @@ $('bDeps').onclick=async()=>{
 $('bReset').onclick=()=>{store('geo_casa',null);store('geo_lavoro',null);select(target==='altro'?'lavoro':target)};
 
 const hr=+new Date().toLocaleString('it-IT',{hour:'2-digit',hour12:false,timeZone:'Europe/Rome'});
-$('hello').textContent=hr<13?'Buongiorno':hr<18?'Buon pomeriggio':'Buonasera';
+$('hello').textContent=(hr<13?'Buongiorno':hr<18?'Buon pomeriggio':'Buonasera')+' Roberta';
+function setWhen(d){
+  when=d;$('bNow').classList.toggle('on',!d);$('lWhen').classList.toggle('on',!!d);
+  if(!d)$('dt').value='';
+  if(target!=='altro'||customDest)go();
+}
+$('bNow').onclick=()=>setWhen(null);
+$('dt').onchange=()=>{const v=$('dt').value;setWhen(v?new Date(v):null)};
+$('lWhen').onclick=()=>{try{$('dt').showPicker()}catch(e){}};
 function tick(){$('now').textContent=new Date().toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long',timeZone:'Europe/Rome'})+' · '+nowHM()}
 tick();setInterval(tick,30000);
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&target!=='altro'&&!setupKey)go()});
-select(hr>=14?'casa':'lavoro');
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&target!=='altro'&&!setupKey&&!when)go()});
+document.addEventListener('gesturestart',e=>e.preventDefault());
+document.addEventListener('touchstart',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});select(hr>=14?'casa':'lavoro');
 </script>
 </body>
 </html>
