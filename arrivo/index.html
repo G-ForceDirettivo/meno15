@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14181F">
+<title>Arrivo</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<style>
+:root{--bg:#F4F5F7;--ink:#14181F;--mute:#5A6270;--line:#E3E6EB;--card:#fff;--blue:#1F5FBF}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,-apple-system,Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+main{max-width:520px;margin:0 auto;padding:20px 16px 40px;display:flex;flex-direction:column;gap:14px}
+.top{display:flex;justify-content:space-between;align-items:center}
+.small{font-size:13px;color:var(--mute)}
+h1{margin:0;font-size:24px}
+.pill{font-size:12px;font-weight:600;padding:6px 10px;border-radius:999px;background:#E3F1E7;color:#1D6B36}
+.pill.warn{background:#FFF1E6;color:#8A3B0B}
+.dest{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.dest button{height:52px;border:1px solid #D5D9E0;border-radius:14px;background:#fff;color:var(--ink);font:600 15px inherit;font-family:inherit}
+.dest button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.card{background:var(--card);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:12px;box-shadow:0 1px 2px rgba(20,24,31,.06)}
+.lab{font-size:12px;font-weight:600;color:var(--mute);letter-spacing:.04em;text-transform:uppercase}
+.big{font-size:34px;font-weight:700}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.chips{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;font-weight:600}
+.chip{padding:3px 8px;border-radius:6px;color:#fff;background:#8A4FBF}
+.sep{color:#9AA1AC}
+.steps{border-top:1px solid #EDEFF2;padding-top:12px;display:flex;flex-direction:column;gap:9px;font-size:14px;line-height:1.4}
+.live{color:#1D6B36;font-weight:600}
+.late{color:#B4411A;font-weight:600}
+.alt{background:#fff;border-radius:14px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;border:none;width:100%;font-family:inherit;color:var(--ink);text-align:left}
+.banner{background:#FFF1E6;border:1px solid #F2C29C;border-radius:16px;padding:14px 16px;font-size:14px;line-height:1.45;color:#4A2A12}
+.banner b.t{display:block;color:#8A3B0B;font-size:15px;margin-bottom:4px}
+.alert{background:#FFF8E1;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.4}
+input{width:100%;height:48px;border:1px solid #D5D9E0;border-radius:12px;padding:0 14px;font:16px inherit;font-family:inherit}
+.btn{height:48px;border:none;border-radius:12px;background:var(--blue);color:#fff;font:600 15px inherit;font-family:inherit}
+.btn.sec{background:#fff;color:var(--ink);border:1px solid #D5D9E0}
+.list button{display:block;width:100%;text-align:left;padding:12px;border:none;border-bottom:1px solid var(--line);background:#fff;font:15px inherit;font-family:inherit;color:var(--ink)}
+.dep{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #EDEFF2;font-size:14px}
+.foot{font-size:11px;color:#6B7280;text-align:center;line-height:1.5}
+.hide{display:none!important}
+.spin{color:var(--mute);font-size:14px;text-align:center;padding:24px 0}
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div><div class="small" id="now"></div><h1>Ciao!</h1></div>
+    <div class="pill" id="state">Rete</div>
+  </div>
+
+  <div id="strike" class="banner hide"></div>
+
+  <div class="dest">
+    <button id="bLavoro" class="on">Lavoro</button>
+    <button id="bCasa">Casa</button>
+    <button id="bAltro">Altro…</button>
+  </div>
+
+  <div id="altroBox" class="card hide">
+    <input id="q" placeholder="Dove vuoi andare? (via, piazza, fermata)" autocomplete="off">
+    <div class="list" id="res"></div>
+  </div>
+
+  <div id="from" class="small"></div>
+  <div id="out"><div class="spin">Cerco il percorso migliore…</div></div>
+
+  <div class="card">
+    <div class="lab">Partenze vicino a te</div>
+    <div id="deps" class="small">Tocca per vedere i prossimi mezzi entro 400 m.</div>
+    <button class="btn sec" id="bDeps">Mostra partenze</button>
+  </div>
+
+  <button class="btn sec" id="bReset">Cambia indirizzi di Casa e Lavoro</button>
+  <div class="foot">Percorsi e tempo reale: Transitous (MOTIS) · Dati: Roma Servizi per la Mobilità, CC BY<br>App personale non commerciale · contatto: <a href="https://github.com/G-ForceDirettivo/meno15">github.com/G-ForceDirettivo</a></div>
+</main>
+
+<script>
+const API='https://api.transitous.org';
+const ROMA='41.8933,12.4829';
+// Gli indirizzi di Casa e Lavoro NON sono nel codice: si impostano sul telefono e restano solo lì
+const PLACES={casa:{label:'Casa'},lavoro:{label:'Lavoro'}};
+let setupKey=null;
+const $=id=>document.getElementById(id);
+const fmt=d=>new Date(d).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Rome'});
+const mins=s=>Math.round(s/60);
+let target='lavoro', customDest=null, planVer=null;
+
+function store(k,v){try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}}
+
+async function getJSON(url){
+  const r=await fetch(url);
+  if(!r.ok){const e=new Error('HTTP '+r.status);e.status=r.status;throw e}
+  return r.json();
+}
+
+async function geocode(text){
+  const u=`${API}/api/v1/geocode?text=${encodeURIComponent(text)}&place=${ROMA}&placeBias=5&language=it&numResults=6`;
+  return getJSON(u);
+}
+
+async function coordsOf(key){
+  const cached=store('geo_'+key);
+  if(cached)return cached;
+  const e=new Error('setup');e.setup=key;throw e;
+}
+
+function myPosition(){
+  return new Promise(res=>{
+    if(!navigator.geolocation)return res(null);
+    navigator.geolocation.getCurrentPosition(p=>res({lat:p.coords.latitude,lon:p.coords.longitude}),()=>res(null),{enableHighAccuracy:true,timeout:8000,maximumAge:60000});
+  });
+}
+
+async function plan(from,to){
+  const q=`fromPlace=${from.lat},${from.lon}&toPlace=${to.lat},${to.lon}&maxPreTransitTime=1200&maxPostTransitTime=1200&numItineraries=5`;
+  const vers=planVer?[planVer]:['v6','v5','v4','v3','v2','v1'];
+  let last;
+  for(const v of vers){
+    try{const j=await getJSON(`${API}/api/${v}/plan?${q}`);planVer=v;return j}
+    catch(e){last=e;if(e.status!==404)break}
+  }
+  throw last;
+}
+
+function lineLabel(l){
+  let n=l.routeShortName||l.displayName||'';
+  if(l.mode==='SUBWAY'||l.mode==='METRO'){n=n.replace(/^ME/i,'').replace(/^M/i,'');n=n.charAt(0).toUpperCase()||n}
+  return n||modeName(l.mode);
+}
+function lineColor(l){
+  if(l.mode==='SUBWAY'||l.mode==='METRO'){const n=lineLabel(l);if(n==='A')return'#E2641F';if(n==='B')return'#1F5FBF';if(n==='C')return'#1E9E4A'}
+  return l.routeColor?'#'+l.routeColor.replace('#',''):(l.mode==='TRAM'?'#C2185B':'#8A4FBF');
+}
+function modeName(m){return{BUS:'Bus',TRAM:'Tram',SUBWAY:'Metro',METRO:'Metro',RAIL:'Treno',REGIONAL_RAIL:'Treno',SUBURBAN:'Treno',FERRY:'Battello'}[m]||'Mezzo'}
+const isWalk=l=>['WALK','BIKE','RENTAL'].includes(l.mode);
+
+function chips(it){
+  return it.legs.map(l=>isWalk(l)?(l.duration>60?`<span class="small">${mins(l.duration)}′ a piedi</span>`:''):`<span class="chip" style="background:${lineColor(l)}">${modeName(l.mode)} ${lineLabel(l)}</span>`).filter(Boolean).join('<span class="sep">›</span>');
+}
+function delayTxt(l){
+  if(!l.realTime)return'<span class="small">orario programmato</span>';
+  const d=Math.round((new Date(l.startTime)-new Date(l.scheduledStartTime))/60000);
+  if(d>=2)return`<span class="late">in tempo reale · +${d} min</span>`;
+  return'<span class="live">in tempo reale · in orario</span>';
+}
+function steps(it){
+  return it.legs.map(l=>{
+    if(isWalk(l)){return l.duration>60?`<div>A piedi ${mins(l.duration)} min fino a <b>${l.to.name==='END'?'destinazione':l.to.name}</b></div>`:''}
+    const canc=l.cancelled?'<span class="late"> · CORSA SOPPRESSA</span>':'';
+    return`<div><b>${fmt(l.startTime)}</b> ${modeName(l.mode)} ${lineLabel(l)} da <b>${l.from.name}</b>${l.headsign?' direzione '+l.headsign:''}<br>scendi a <b>${l.to.name}</b> (${fmt(l.endTime)}) · ${delayTxt(l)}${canc}</div>`;
+  }).join('');
+}
+function legAlerts(it){
+  const seen=new Set(),out=[];
+  it.legs.forEach(l=>(l.alerts||[]).forEach(a=>{const k=a.headerText;if(k&&!seen.has(k)){seen.add(k);out.push(a)}}));
+  return out;
+}
+
+function strikeAdvice(alerts){
+  const s=alerts.find(a=>/sciopero/i.test((a.headerText||'')+' '+(a.descriptionText||'')));
+  const box=$('strike');
+  if(!s){box.classList.add('hide');$('state').textContent='Nessun avviso';$('state').className='pill';return}
+  $('state').textContent='Sciopero';$('state').className='pill warn';
+  const h=new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Rome'});
+  let tip;
+  if(h<'08:29')tip='Sei nella fascia garantita del mattino (fino alle 8:29): parti adesso, prima delle 8:29 devi essere già sul mezzo.';
+  else if(h<'17:00')tip='Ora i mezzi ATAC non sono garantiti. Qui sotto vedi solo cosa risulta davvero in movimento; la fascia garantita riprende alle 17:00.';
+  else if(h<'19:59')tip='Fascia garantita fino alle 19:59: per tornare parti entro le 19:20 circa.';
+  else tip='Fuori fascia garantita: controlla che il mezzo risulti in tempo reale, altrimenti valuta il percorso a piedi.';
+  box.innerHTML=`<b class="t">${s.headerText}</b>${tip}<br><span class="small">Fasce di garanzia abituali ATAC: inizio servizio–8:29 e 17:00–19:59. Verifica sempre l’avviso ufficiale.</span>`;
+  box.classList.remove('hide');
+}
+
+function render(j){
+  let its=(j.itineraries||[]).filter(it=>!it.legs.some(l=>l.cancelled));
+  if(!its.length&&j.direct&&j.direct.length)its=j.direct;
+  if(!its.length){$('out').innerHTML='<div class="card">Nessun percorso trovato adesso. Riprova tra poco.</div>';return}
+  its.sort((a,b)=>new Date(a.endTime)-new Date(b.endTime));
+  const all=[];its.forEach(it=>all.push(...legAlerts(it)));
+  strikeAdvice(all);
+  const best=its[0],al=legAlerts(best);
+  const firstTransit=best.legs.find(l=>!isWalk(l));
+  const leave=fmt(best.startTime);
+  let h=`<div class="card">
+    <div class="lab">Il più veloce adesso</div>
+    <div class="row"><div class="big">${mins(best.duration)} min</div><div>arrivi alle <b>${fmt(best.endTime)}</b></div></div>
+    <div class="chips">${chips(best)}</div>
+    <div><b>Esci alle ${leave}</b>${firstTransit?` · ${delayTxt(firstTransit)}`:''}</div>
+    <div class="steps">${steps(best)}</div>
+    ${al.map(a=>`<div class="alert"><b>${a.headerText}</b><br>${a.descriptionText||''}</div>`).join('')}
+  </div>`;
+  if(its.length>1){
+    h+='<div class="lab" style="margin:6px 0 8px">Alternative</div>';
+    its.slice(1,4).forEach((it,i)=>{h+=`<button class="alt" data-i="${i+1}" style="margin-bottom:8px"><span class="chips">${chips(it)}</span><span><b>${mins(it.duration)} min</b><br><span class="small">arr. ${fmt(it.endTime)}</span></span></button>`});
+  }
+  $('out').innerHTML=h;
+  document.querySelectorAll('.alt').forEach(b=>b.onclick=()=>{const it=its[+b.dataset.i];its.splice(+b.dataset.i,1);its.unshift(it);render({itineraries:its})});
+}
+
+async function go(){
+  $('out').innerHTML='<div class="spin">Cerco il percorso migliore…</div>';
+  try{
+    let to, toLabel;
+    if(target==='altro'){to=customDest;toLabel=customDest.name}else{to=await coordsOf(target);toLabel=PLACES[target].label}
+    let from=await myPosition(), fromLabel='la tua posizione';
+    if(!from){const k=target==='casa'?'lavoro':'casa';from=await coordsOf(k);fromLabel=PLACES[k].label+' (posizione non disponibile)'}
+    $('from').textContent=`Da ${fromLabel} a ${toLabel}`;
+    render(await plan(from,to));
+  }catch(e){
+    if(e.setup){
+      setupKey=e.setup;
+      $('altroBox').classList.remove('hide');$('q').value='';$('res').innerHTML='';
+      $('q').placeholder=`Scrivi l'indirizzo di ${PLACES[e.setup].label} (es. via e numero)`;
+      $('out').innerHTML=`<div class="card"><b>Imposta ${PLACES[e.setup].label}</b><span class="small">Scrivilo qui sopra e tocca il risultato giusto. Lo faccio una volta sola e resta salvato solo su questo telefono.</span></div>`;
+      $('q').focus();return;
+    }
+    $('out').innerHTML=`<div class="card">Non riesco a calcolare il percorso (${e.message}). Controlla la connessione e riprova.<button class="btn" onclick="go()">Riprova</button></div>`;
+  }
+}
+
+function select(t){
+  target=t;
+  ['Lavoro','Casa','Altro'].forEach(n=>$('b'+n).classList.toggle('on',n.toLowerCase()===t));
+  $('altroBox').classList.toggle('hide',t!=='altro');
+  if(t!=='altro')go();else{$('q').focus();$('out').innerHTML=''}
+}
+$('bLavoro').onclick=()=>select('lavoro');
+$('bCasa').onclick=()=>select('casa');
+$('bAltro').onclick=()=>select('altro');
+
+let tq;
+$('q').oninput=()=>{clearTimeout(tq);const t=$('q').value.trim();if(t.length<3){$('res').innerHTML='';return}
+  tq=setTimeout(async()=>{try{const m=await geocode(t+', Roma');$('res').innerHTML='';m.forEach(x=>{const b=document.createElement('button');b.textContent=x.name+(x.areas&&x.areas[0]?' · '+(x.areas.find(a=>a.default)||x.areas[0]).name:'');b.onclick=()=>{$('res').innerHTML='';if(setupKey){store('geo_'+setupKey,{lat:x.lat,lon:x.lon});setupKey=null;$('q').placeholder='Dove vuoi andare? (via, piazza, fermata)';if(target!=='altro')$('altroBox').classList.add('hide');go();return}customDest={lat:x.lat,lon:x.lon,name:x.name};go()};$('res').appendChild(b)})}catch(e){}},350)};
+
+$('bDeps').onclick=async()=>{
+  $('deps').textContent='Cerco…';
+  const p=await myPosition();
+  if(!p){$('deps').textContent='Attiva la posizione per vedere le partenze vicine.';return}
+  const vers=planVer?[planVer]:['v6','v5','v4','v3','v2','v1'];
+  for(const v of vers){
+    try{
+      const j=await getJSON(`${API}/api/${v}/stoptimes?center=${p.lat},${p.lon}&radius=400&n=12`);
+      const st=(j.stopTimes||[]).filter(s=>!s.cancelled&&!s.tripCancelled).slice(0,10);
+      $('deps').innerHTML=st.length?st.map(s=>`<div class="dep"><span><span class="chip" style="background:${lineColor(s)}">${lineLabel(s)}</span> ${s.headsign}</span><span><b>${fmt(s.place.departure||s.place.arrival)}</b> ${s.realTime?'<span class="live">●</span>':''}</span></div>`).join('')+'<div class="small" style="margin-top:6px">● = posizione in tempo reale</div>':'Nessuna partenza trovata qui vicino.';
+      return;
+    }catch(e){if(e.status!==404){$('deps').textContent='Partenze non disponibili ora.';return}}
+  }
+  $('deps').textContent='Partenze non disponibili ora.';
+};
+
+$('bReset').onclick=()=>{store('geo_casa',null);store('geo_lavoro',null);select(target==='altro'?'lavoro':target)};
+function tick(){$('now').textContent=new Date().toLocaleString('it-IT',{weekday:'long',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Rome'})}
+tick();setInterval(tick,30000);
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&target!=='altro')go()});
+const hr=+new Date().toLocaleString('it-IT',{hour:'2-digit',hour12:false,timeZone:'Europe/Rome'});
+select(hr>=14?'casa':'lavoro');
+</script>
+</body>
+</html>

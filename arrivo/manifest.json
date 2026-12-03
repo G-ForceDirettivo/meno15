@@ -1,0 +1,13 @@
+{
+  "name": "Arrivo – mezzi Roma",
+  "short_name": "Arrivo",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F4F5F7",
+  "theme_color": "#14181F",
+  "lang": "it",
+  "icons": [
+    {"src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}
+  ]
+}
