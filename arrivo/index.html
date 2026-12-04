@@ -99,6 +99,16 @@ h1{margin:2px 0 0;font-size:30px;font-weight:800;letter-spacing:-.02em}
 .inp input{flex:1;height:50px;border:none;background:transparent;font-size:16px;outline:none}
 .res button{display:flex;flex-direction:column;width:100%;text-align:left;padding:12px 4px;border:none;border-bottom:1px solid var(--line);background:none;font-size:15px;font-weight:600}
 .res button span{font-size:12px;font-weight:400;color:var(--mute)}
+.pair{display:flex;align-items:center;gap:8px}
+.fields{flex:1;display:flex;flex-direction:column;gap:6px;min-width:0}
+.fields .inp input{height:46px}
+.pin{width:12px;height:12px;border-radius:50%;flex:none;border:3px solid var(--mute);background:var(--surface)}
+.pin.b{background:var(--ink);border-color:var(--ink)}
+.swap{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink);display:flex;align-items:center;justify-content:center;flex:none;transition:transform .25s}
+.swap svg{width:20px;height:20px}
+.swap.spin{transform:rotate(180deg)}
+.res button.q{flex-direction:row;align-items:center;gap:10px;color:var(--accent)}
+.res button.q svg{width:18px;height:18px;flex:none}
 .setup b{font-size:17px}.setup p{margin:6px 0 0;color:var(--mute);font-size:14px;line-height:1.45}
 .deps .hd{display:flex;justify-content:space-between;align-items:center}
 .deps .hd b{font-size:16px}
@@ -132,12 +142,23 @@ h1{margin:2px 0 0;font-size:30px;font-weight:800;letter-spacing:-.02em}
   <nav class="seg" aria-label="Destinazione">
     <button id="bLavoro" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/></svg>Lavoro</button>
     <button id="bCasa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>Casa</button>
-    <button id="bAltro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>Altro</button>
+    <button id="bAltro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H16a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h7.5"/></svg>Percorso</button>
   </nav>
 
   <div class="when" role="group" aria-label="Quando parti">
     <button id="bNow" class="on">Adesso</button>
     <label id="lWhen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><input type="datetime-local" id="dt" aria-label="Giorno e ora di partenza"></label>
+  </div>
+
+  <div id="routeBox" class="card search hide">
+    <div class="pair">
+      <div class="fields">
+        <label class="inp"><span class="pin"></span><input id="qFrom" placeholder="Da dove parti?" autocomplete="off" aria-label="Punto di partenza"></label>
+        <label class="inp"><span class="pin b"></span><input id="qTo" placeholder="Dove vuoi arrivare?" autocomplete="off" aria-label="Punto di arrivo"></label>
+      </div>
+      <button class="swap" id="bSwap" aria-label="Inverti partenza e arrivo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/></svg></button>
+    </div>
+    <div class="res" id="res2"></div>
   </div>
 
   <div id="altroBox" class="card search hide">
@@ -167,7 +188,7 @@ const $=id=>document.getElementById(id);
 const fmt=d=>new Date(d).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Rome'});
 const mins=s=>Math.round(s/60);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let target='lavoro', customDest=null, planVer=null, countTimer=null;
+let target='lavoro', planVer=null, countTimer=null;
 const WALK_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="M10 21l2-6 3 3v3M8 12l3-4 4 2 2 3M11 8l-1 5"/></svg>';
 
 function store(k,v){try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}}
@@ -181,6 +202,9 @@ async function apiV(path,q){
   for(const v of vers){try{const j=await getJSON(`${API}/api/${v}/${path}?${q}`);planVer=v;return j}catch(e){last=e;if(e.status!==404)break}}
   throw last;
 }
+const HERE={here:true,name:'La tua posizione'};
+let customFrom=store('cFrom')||HERE, customTo=store('cTo')||null, field='to';
+async function resolve(p){if(p.here){const m=await myPosition();if(!m){const e=new Error('pos');e.pos=true;throw e}return m}if(p.key)return coordsOf(p.key);return p}
 let when=null; // null = adesso, altrimenti Date scelta
 const plan=(f,t)=>apiV('plan',`fromPlace=${f.lat},${f.lon}&toPlace=${t.lat},${t.lon}&maxPreTransitTime=1200&maxPostTransitTime=1200&numItineraries=5${when?'&time='+encodeURIComponent(when.toISOString()):''}`);
 const dayKey=d=>new Date(d).toLocaleDateString('it-IT',{timeZone:'Europe/Rome'});
@@ -268,9 +292,15 @@ async function go(){
   $('out').innerHTML='<div class="sk"></div>';
   try{
     let to,toLabel;
-    if(target==='altro'){to=customDest;toLabel=customDest.name}else{to=await coordsOf(target);toLabel=PLACES[target].label}
-    let from=await myPosition(),fromLabel='La tua posizione';
-    if(!from){const k=target==='casa'?'lavoro':'casa';from=await coordsOf(k);fromLabel=PLACES[k].label}
+    let from,fromLabel;
+    if(target==='altro'){
+      if(!customTo||!customFrom){$('out').innerHTML='';$('from').innerHTML='';return}
+      to=await resolve(customTo);toLabel=customTo.name;from=await resolve(customFrom);fromLabel=customFrom.name;
+    }else{
+      to=await coordsOf(target);toLabel=PLACES[target].label;
+      from=await myPosition();fromLabel='La tua posizione';
+      if(!from){const k=target==='casa'?'lavoro':'casa';from=await coordsOf(k);fromLabel=PLACES[k].label}
+    }
     $('from').innerHTML=`<b>${esc(fromLabel)}</b> → <b>${esc(toLabel)}</b>`;
     const j=await plan(from,to);
     let its=(j.itineraries||[]).filter(it=>!it.legs.some(l=>l.cancelled));
@@ -279,6 +309,7 @@ async function go(){
     its.sort((a,b)=>new Date(a.endTime)-new Date(b.endTime));
     render(its,toLabel);
   }catch(e){
+    if(e.pos){$('from').innerHTML='';$('out').innerHTML='<div class="card setup fade"><b>Non trovo la tua posizione</b><p>Attiva la posizione del telefono oppure scrivi l’indirizzo di partenza nel campo “Da”.</p></div>';return}
     if(e.setup){
       setupKey=e.setup;$('from').innerHTML='';
       $('altroBox').classList.remove('hide');$('q').value='';$('res').innerHTML='';
@@ -293,8 +324,8 @@ async function go(){
 function select(t){
   target=t;
   ['Lavoro','Casa','Altro'].forEach(n=>$('b'+n).classList.toggle('on',n.toLowerCase()===t));
-  $('altroBox').classList.toggle('hide',t!=='altro');
-  if(t!=='altro')go();else{$('q').placeholder='Dove vuoi andare?';$('q').focus();$('out').innerHTML='';$('from').innerHTML=''}
+  $('routeBox').classList.toggle('hide',t!=='altro');$('altroBox').classList.add('hide');setupKey=null;
+  if(t==='altro'){showVals();if(customTo)go();else{$('out').innerHTML='';$('from').innerHTML='';$('qTo').focus()}}else go();
 }
 $('bLavoro').onclick=()=>select('lavoro');
 $('bCasa').onclick=()=>select('casa');
@@ -303,7 +334,37 @@ $('bAltro').onclick=()=>select('altro');
 let tq;
 $('q').oninput=()=>{clearTimeout(tq);const t=$('q').value.trim();if(t.length<3){$('res').innerHTML='';return}
   tq=setTimeout(async()=>{try{const m=await geocode(t+', Roma');$('res').innerHTML='';m.forEach(x=>{const b=document.createElement('button');const area=x.areas&&x.areas.length?(x.areas.find(a=>a.default)||x.areas[0]).name:'';b.innerHTML=`${esc(x.name)}${area?`<span>${esc(area)}</span>`:''}`;
-    b.onclick=()=>{$('res').innerHTML='';$('q').value='';if(setupKey){store('geo_'+setupKey,{lat:x.lat,lon:x.lon});setupKey=null;if(target!=='altro')$('altroBox').classList.add('hide');go();return}customDest={lat:x.lat,lon:x.lon,name:x.name};go()};$('res').appendChild(b)})}catch(e){}},350)};
+    b.onclick=()=>{$('res').innerHTML='';$('q').value='';if(setupKey){store('geo_'+setupKey,{lat:x.lat,lon:x.lon});setupKey=null;$('altroBox').classList.add('hide');go()}};$('res').appendChild(b)})}catch(e){}},350)};
+
+// --- Percorso libero: punto di partenza e di arrivo a scelta ---
+const PIN_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>';
+const HOME_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>';
+const WORK_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/></svg>';
+function showVals(){$('qFrom').value=customFrom?customFrom.name:'';$('qTo').value=customTo?customTo.name:''}
+function pick(p){
+  if(field==='from'){customFrom=p;store('cFrom',p.here?null:p)}else{customTo=p;store('cTo',p)}
+  $('res2').innerHTML='';showVals();document.activeElement&&document.activeElement.blur();
+  if(field==='from'&&!customTo){field='to';$('qTo').focus();return}
+  go();
+}
+function quick(){
+  const o=[{p:HERE,i:PIN_SVG}];
+  if(store('geo_casa'))o.push({p:{key:'casa',name:'Casa'},i:HOME_SVG});
+  if(store('geo_lavoro'))o.push({p:{key:'lavoro',name:'Lavoro'},i:WORK_SVG});
+  $('res2').innerHTML='';
+  o.forEach(x=>{const b=document.createElement('button');b.className='q';b.innerHTML=x.i+esc(x.p.name);b.onmousedown=e=>e.preventDefault();b.onclick=()=>pick(x.p);$('res2').appendChild(b)});
+}
+let tq2;
+['qFrom','qTo'].forEach(id=>{
+  const el=$(id);
+  el.onfocus=()=>{field=id==='qFrom'?'from':'to';el.select();quick()};
+  el.oninput=()=>{clearTimeout(tq2);const t=el.value.trim();if(t.length<3){quick();return}
+    tq2=setTimeout(async()=>{try{const m=await geocode(t+', Roma');$('res2').innerHTML='';m.forEach(x=>{const b=document.createElement('button');const area=x.areas&&x.areas.length?(x.areas.find(a=>a.default)||x.areas[0]).name:'';b.innerHTML=`${esc(x.name)}${area?`<span>${esc(area)}</span>`:''}`;b.onmousedown=e=>e.preventDefault();b.onclick=()=>pick({lat:x.lat,lon:x.lon,name:x.name});$('res2').appendChild(b)})}catch(e){}},350)};
+  el.onblur=()=>setTimeout(()=>{if(document.activeElement!==$('qFrom')&&document.activeElement!==$('qTo')){$('res2').innerHTML='';showVals()}},150);
+});
+$('bSwap').onclick=()=>{const t=customFrom;customFrom=customTo||HERE;customTo=t;
+  store('cFrom',customFrom&&!customFrom.here?customFrom:null);store('cTo',customTo);
+  $('bSwap').classList.toggle('spin');showVals();go()};
 
 $('bDeps').onclick=async()=>{
   $('deps').textContent='Cerco…';
@@ -323,7 +384,7 @@ $('hello').textContent=(hr<13?'Buongiorno':hr<18?'Buon pomeriggio':'Buonasera')+
 function setWhen(d){
   when=d;$('bNow').classList.toggle('on',!d);$('lWhen').classList.toggle('on',!!d);
   if(!d)$('dt').value='';
-  if(target!=='altro'||customDest)go();
+  if(target!=='altro'||customTo)go();
 }
 $('bNow').onclick=()=>setWhen(null);
 $('dt').onchange=()=>{const v=$('dt').value;setWhen(v?new Date(v):null)};
@@ -331,7 +392,7 @@ $('lWhen').onclick=()=>{try{$('dt').showPicker()}catch(e){}};
 function tick(){$('now').textContent=new Date().toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long',timeZone:'Europe/Rome'})+' · '+nowHM()}
 tick();setInterval(tick,30000);
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&target!=='altro'&&!setupKey&&!when)go()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(target!=='altro'||customTo)&&!setupKey&&!when)go()});
 document.addEventListener('gesturestart',e=>e.preventDefault());
 document.addEventListener('touchstart',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});select(hr>=14?'casa':'lavoro');
 </script>
